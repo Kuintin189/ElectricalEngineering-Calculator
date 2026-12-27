@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EE Calculator</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 30rem; margin: 0 auto; padding: 1rem; }
+  section { border: 1px solid #ccc; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+  h2 { margin-top: 0; font-size: 1.15rem; }
+  label { display: flex; justify-content: space-between; align-items: center; margin: .4rem 0; gap: .5rem; }
+  input, select, button { font: inherit; padding: .3rem; width: 11rem; box-sizing: border-box; }
+  output { display: block; margin-top: .6rem; font-weight: 600; white-space: pre-line; }
+</style>
+</head>
+<body>
+<h1>EE Calculator</h1>
+<p>You can type prefixes: <code>4.7k</code>, <code>20m</code>, <code>1M</code>.</p>
+
+<section>
+  <h2>Ohm's law and power</h2>
+  <p>Fill in exactly two boxes.</p>
+  <label>Voltage (V) <input id="v"></label>
+  <label>Current (A) <input id="i"></label>
+  <label>Resistance (&Omega;) <input id="r"></label>
+  <label>Power (W) <input id="p"></label>
+  <button id="ohmBtn">Calculate</button>
+  <output id="ohmOut"></output>
+</section>
+
+<section>
+  <h2>Voltage divider</h2>
+  <label>V in (V) <input id="vin"></label>
+  <label>R1, top (&Omega;) <input id="r1"></label>
+  <label>R2, bottom (&Omega;) <input id="r2"></label>
+  <button id="divBtn">Calculate</button>
+  <output id="divOut"></output>
+</section>
+
+<section>
+  <h2>Resistor colour code (4 bands)</h2>
+  <label>Band 1 <select id="b1"></select></label>
+  <label>Band 2 <select id="b2"></select></label>
+  <label>Multiplier <select id="b3"></select></label>
+  <label>Tolerance <select id="b4"></select></label>
+  <output id="resOut"></output>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+const PREFIX = { p: 1e-12, n: 1e-9, u: 1e-6, "µ": 1e-6, m: 1e-3, "": 1, k: 1e3, K: 1e3, M: 1e6, G: 1e9 };
+
+// "4.7k" -> 4700. Empty -> null. Anything else -> NaN.
+function parse(text) {
+  const t = text.trim().replace(",", ".");
+  if (t === "") return null;
+  const m = t.match(/^(\d*\.?\d+)\s*([pnuµmkKMG]?)$/);
+  return m ? Number(m[1]) * PREFIX[m[2]] : NaN;
+}
+
+// 4700 -> "4.7 kΩ"
+function format(x, unit) {
+  if (x === 0) return "0 " + unit;
+  const steps = [[1e9,"G"],[1e6,"M"],[1e3,"k"],[1,""],[1e-3,"m"],[1e-6,"µ"],[1e-9,"n"],[1e-12,"p"]];
+  const [size, name] = steps.find(([s]) => Math.abs(x) >= s * 0.9999999) || steps[steps.length - 1];
+  return Number((x / size).toPrecision(4)) + " " + name + unit;
+}
+
+// Give any two of v, i, r, p and get all four.
+function ohm({ v, i, r, p }) {
+  if (v != null && i != null) { r = v / i; p = v * i; }
+  else if (v != null && r != null) { i = v / r; p = v * i; }
+  else if (v != null && p != null) { i = p / v; r = v / i; }
+  else if (i != null && r != null) { v = i * r; p = v * i; }
+  else if (i != null && p != null) { v = p / i; r = v / i; }
+  else { v = Math.sqrt(p * r); i = v / r; }
+  return { v, i, r, p };
+}
+
+$("ohmBtn").onclick = () => {
+  const values = { v: parse($("v").value), i: parse($("i").value), r: parse($("r").value), p: parse($("p").value) };
+  const given = Object.values(values).filter(x => x !== null);
+  if (given.length !== 2 || !given.every(x => x > 0)) {
+    $("ohmOut").textContent = "Enter exactly two positive numbers.";
+    return;
+  }
+  const a = ohm(values);
+  $("ohmOut").textContent =
+    `V = ${format(a.v, "V")}\nI = ${format(a.i, "A")}\nR = ${format(a.r, "Ω")}\nP = ${format(a.p, "W")}`;
+};
+
+$("divBtn").onclick = () => {
+  const vin = parse($("vin").value), r1 = parse($("r1").value), r2 = parse($("r2").value);
+  if (![vin, r1, r2].every(x => x > 0)) {
+    $("divOut").textContent = "Enter three positive numbers.";
+    return;
+  }
+  const current = vin / (r1 + r2);
+  $("divOut").textContent = `V out = ${format(current * r2, "V")}\nCurrent = ${format(current, "A")} (no load)`;
+};
+
+const COLOURS = ["Black","Brown","Red","Orange","Yellow","Green","Blue","Violet","Grey","White"];
+const MULTIPLIERS = COLOURS.map((c, n) => [c, 10 ** n]).concat([["Gold", 0.1], ["Silver", 0.01]]);
+const TOLERANCES = [["Gold", 5], ["Silver", 10], ["Brown", 1], ["Red", 2], ["Green", 0.5], ["Blue", 0.25], ["Violet", 0.1]];
+
+function fill(id, pairs, start) {
+  pairs.forEach(([name, value]) => $(id).add(new Option(name, value)));
+  $(id).selectedIndex = start;
+  $(id).onchange = resistor;
+}
+
+function resistor() {
+  const ohms = (10 * Number($("b1").value) + Number($("b2").value)) * Number($("b3").value);
+  $("resOut").textContent = `${format(ohms, "Ω")} ±${$("b4").value}%`;
+}
+
+fill("b1", COLOURS.map((c, n) => [c, n]), 4);
+fill("b2", COLOURS.map((c, n) => [c, n]), 7);
+fill("b3", MULTIPLIERS, 2);
+fill("b4", TOLERANCES, 0);
+resistor();
+</script>
+</body>
+</html>
