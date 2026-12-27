@@ -5,40 +5,63 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EE Calculator</title>
 <style>
+  :root { color-scheme: light dark; --line: #8886; }
   body { font-family: system-ui, sans-serif; max-width: 30rem; margin: 0 auto; padding: 1rem; }
-  section { border: 1px solid #ccc; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+  form, section { border: 1px solid var(--line); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
   h2 { margin-top: 0; font-size: 1.15rem; }
-  label { display: flex; justify-content: space-between; align-items: center; margin: .4rem 0; gap: .5rem; }
-  input, select, button { font: inherit; padding: .3rem; width: 11rem; box-sizing: border-box; }
-  output { display: block; margin-top: .6rem; font-weight: 600; white-space: pre-line; }
+  label { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin: .4rem 0; gap: .5rem; }
+  input, select { font: inherit; padding: .4rem; width: 11rem; max-width: 100%; box-sizing: border-box; }
+  button { font: inherit; padding: .4rem 1rem; margin: .4rem .4rem 0 0; }
+  output { display: block; margin-top: .6rem; font-weight: 600; white-space: pre-line; overflow-wrap: anywhere; }
+  #resistor { display: flex; justify-content: center; align-items: center; gap: .9rem; height: 3.5rem; width: 12rem;
+    margin: .5rem auto; background: #d9b98a; border-radius: 1.2rem; }
+  #resistor span { width: .8rem; height: 100%; }
 </style>
 </head>
 <body>
-<h1>EE Calculator</h1>
-<p>You can type prefixes: <code>4.7k</code>, <code>20m</code>, <code>1M</code>.</p>
+<h1>Electrical Engineering Calculator</h1>
+<p>You can type prefixes: <code>4.7k</code>, <code>20m</code>, <code>1M</code>. Press Enter to calculate.</p>
 
-<section>
+<form id="ohm">
   <h2>Ohm's law and power</h2>
   <p>Fill in exactly two boxes.</p>
-  <label>Voltage (V) <input id="v"></label>
-  <label>Current (A) <input id="i"></label>
-  <label>Resistance (&Omega;) <input id="r"></label>
-  <label>Power (W) <input id="p"></label>
-  <button id="ohmBtn">Calculate</button>
+  <label>Voltage (V) <input id="v" placeholder="e.g. 12"></label>
+  <label>Current (A) <input id="i" placeholder="e.g. 20m"></label>
+  <label>Resistance (&Omega;) <input id="r" placeholder="e.g. 4.7k"></label>
+  <label>Power (W) <input id="p" placeholder="e.g. 0.25"></label>
+  <button>Calculate</button><button type="reset">Clear</button>
   <output id="ohmOut"></output>
-</section>
+</form>
 
-<section>
+<form id="div">
   <h2>Voltage divider</h2>
-  <label>V in (V) <input id="vin"></label>
-  <label>R1, top (&Omega;) <input id="r1"></label>
-  <label>R2, bottom (&Omega;) <input id="r2"></label>
-  <button id="divBtn">Calculate</button>
+  <label>V in (V) <input id="vin" placeholder="e.g. 12"></label>
+  <label>R1, top (&Omega;) <input id="r1" placeholder="e.g. 10k"></label>
+  <label>R2, bottom (&Omega;) <input id="r2" placeholder="e.g. 4.7k"></label>
+  <button>Calculate</button><button type="reset">Clear</button>
   <output id="divOut"></output>
-</section>
+</form>
+
+<form id="led">
+  <h2>LED resistor</h2>
+  <label>Supply voltage (V) <input id="vs" placeholder="e.g. 9"></label>
+  <label>LED voltage (V) <input id="vf" placeholder="e.g. 2"></label>
+  <label>LED current (A) <input id="if" placeholder="e.g. 20m"></label>
+  <button>Calculate</button><button type="reset">Clear</button>
+  <output id="ledOut"></output>
+</form>
+
+<form id="combo">
+  <h2>Series and parallel resistors</h2>
+  <p>Separate values with spaces or commas. Use a point for decimals.</p>
+  <label>Resistors (&Omega;) <input id="list" placeholder="e.g. 100 220 4.7k"></label>
+  <button>Calculate</button><button type="reset">Clear</button>
+  <output id="comboOut"></output>
+</form>
 
 <section>
   <h2>Resistor colour code (4 bands)</h2>
+  <div id="resistor"><span id="s1"></span><span id="s2"></span><span id="s3"></span><span id="s4"></span></div>
   <label>Band 1 <select id="b1"></select></label>
   <label>Band 2 <select id="b2"></select></label>
   <label>Multiplier <select id="b3"></select></label>
@@ -77,31 +100,74 @@ function ohm({ v, i, r, p }) {
   return { v, i, r, p };
 }
 
-$("ohmBtn").onclick = () => {
-  const values = { v: parse($("v").value), i: parse($("i").value), r: parse($("r").value), p: parse($("p").value) };
-  const given = Object.values(values).filter(x => x !== null);
-  if (given.length !== 2 || !given.every(x => x > 0)) {
-    $("ohmOut").textContent = "Enter exactly two positive numbers.";
-    return;
-  }
-  const a = ohm(values);
-  $("ohmOut").textContent =
-    `V = ${format(a.v, "V")}\nI = ${format(a.i, "A")}\nR = ${format(a.r, "Ω")}\nP = ${format(a.p, "W")}`;
-};
+// Run a calculator when its form is submitted (button or Enter).
+function onCalculate(form, out, work) {
+  $(form).onsubmit = event => { event.preventDefault(); $(out).textContent = work(); };
+  $(form).onreset = () => { $(out).textContent = ""; };
+}
+const read = id => parse($(id).value);
+const f = format;
 
-$("divBtn").onclick = () => {
-  const vin = parse($("vin").value), r1 = parse($("r1").value), r2 = parse($("r2").value);
-  if (![vin, r1, r2].every(x => x > 0)) {
-    $("divOut").textContent = "Enter three positive numbers.";
-    return;
-  }
-  const current = vin / (r1 + r2);
-  $("divOut").textContent = `V out = ${format(current * r2, "V")}\nCurrent = ${format(current, "A")} (no load)`;
-};
+onCalculate("ohm", "ohmOut", () => {
+  const values = { v: read("v"), i: read("i"), r: read("r"), p: read("p") };
+  const given = Object.keys(values).filter(k => values[k] !== null);
+  if (given.length !== 2 || !given.every(k => values[k] > 0)) return "Enter exactly two positive numbers.";
+  const a = ohm(values);
+  const V = f(a.v, "V"), I = f(a.i, "A"), R = f(a.r, "Ω"), P = f(a.p, "W");
+  const working = {
+    vi: [`R = V / I = ${V} / ${I} = ${R}`, `P = V × I = ${V} × ${I} = ${P}`],
+    vr: [`I = V / R = ${V} / ${R} = ${I}`, `P = V × I = ${V} × ${I} = ${P}`],
+    vp: [`I = P / V = ${P} / ${V} = ${I}`, `R = V / I = ${V} / ${I} = ${R}`],
+    ir: [`V = I × R = ${I} × ${R} = ${V}`, `P = V × I = ${V} × ${I} = ${P}`],
+    ip: [`V = P / I = ${P} / ${I} = ${V}`, `R = V / I = ${V} / ${I} = ${R}`],
+    rp: [`V = √(P × R) = √(${P} × ${R}) = ${V}`, `I = V / R = ${V} / ${R} = ${I}`]
+  }[given.join("")];
+  return working.join("\n");
+});
+
+onCalculate("div", "divOut", () => {
+  const vin = read("vin"), r1 = read("r1"), r2 = read("r2");
+  if (![vin, r1, r2].every(x => x > 0)) return "Enter three positive numbers.";
+  const vout = vin * r2 / (r1 + r2);
+  return `V out = V in × R2 / (R1 + R2)\n= ${f(vin, "V")} × ${f(r2, "Ω")} / (${f(r1, "Ω")} + ${f(r2, "Ω")})\n= ${f(vout, "V")}\n` +
+    `Current = ${f(vin / (r1 + r2), "A")} (no load)`;
+});
+
+// Smallest common (E12) resistor value that is not below the one needed.
+function nextStandard(ohms) {
+  const E12 = [1, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2];
+  const scale = 10 ** Math.floor(Math.log10(ohms));
+  const found = E12.find(x => x * scale >= ohms * 0.999999);
+  return found ? found * scale : 10 * scale;
+}
+
+onCalculate("led", "ledOut", () => {
+  const vs = read("vs"), vf = read("vf"), current = read("if");
+  if (![vs, vf, current].every(x => x > 0)) return "Enter three positive numbers.";
+  if (vs <= vf) return "The supply voltage must be higher than the LED voltage.";
+  const r = (vs - vf) / current;
+  const real = nextStandard(r);
+  const actual = (vs - vf) / real;
+  return `R = (V supply − V LED) / I\n= (${f(vs, "V")} − ${f(vf, "V")}) / ${f(current, "A")}\n= ${f(r, "Ω")}\n` +
+    `Use a standard ${f(real, "Ω")} resistor.\nIt carries ${f(actual, "A")} and uses ${f(actual * actual * real, "W")}.`;
+});
+
+onCalculate("combo", "comboOut", () => {
+  const list = $("list").value.split(/[\s,;]+/).filter(t => t !== "").map(parse);
+  if (list.length < 2 || !list.every(x => x > 0)) return "Enter at least two positive values.";
+  const series = list.reduce((sum, x) => sum + x, 0);
+  const parallel = 1 / list.reduce((sum, x) => sum + 1 / x, 0);
+  const names = list.map(x => f(x, "Ω"));
+  return `Series: ${names.join(" + ")}\n= ${f(series, "Ω")}\n` +
+    `Parallel: 1 / (${names.map(n => "1/" + n).join(" + ")})\n= ${f(parallel, "Ω")}`;
+});
 
 const COLOURS = ["Black","Brown","Red","Orange","Yellow","Green","Blue","Violet","Grey","White"];
 const MULTIPLIERS = COLOURS.map((c, n) => [c, 10 ** n]).concat([["Gold", 0.1], ["Silver", 0.01]]);
 const TOLERANCES = [["Gold", 5], ["Silver", 10], ["Brown", 1], ["Red", 2], ["Green", 0.5], ["Blue", 0.25], ["Violet", 0.1]];
+
+const CSS = { Black: "#000", Brown: "#7a4a21", Red: "#d32f2f", Orange: "#f57c00", Yellow: "#fdd835",
+  Green: "#2e7d32", Blue: "#1565c0", Violet: "#7b1fa2", Grey: "#808080", White: "#fff", Gold: "#c9a227", Silver: "#c0c0c0" };
 
 function fill(id, pairs, start) {
   pairs.forEach(([name, value]) => $(id).add(new Option(name, value)));
@@ -111,6 +177,10 @@ function fill(id, pairs, start) {
 
 function resistor() {
   const ohms = (10 * Number($("b1").value) + Number($("b2").value)) * Number($("b3").value);
+  [1, 2, 3, 4].forEach(n => {
+    const select = $("b" + n);
+    $("s" + n).style.background = CSS[select.options[select.selectedIndex].text];
+  });
   $("resOut").textContent = `${format(ohms, "Ω")} ±${$("b4").value}%`;
 }
 
