@@ -1,4 +1,6 @@
-# EE Calculator
+# Electrical Engineering Calculator
+
+**Try it online:** https://kuintin189.github.io/ElectricalEngineering-Calculator/
 
 A small calculator for electrical engineering students. It runs in the browser and needs no installation.
 
